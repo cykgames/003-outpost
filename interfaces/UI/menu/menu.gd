@@ -28,7 +28,9 @@ func _on_map_pressed(map_key: String) -> void:
 	Scenes.selected_map = Scenes.MAP_PATHS[map_key]
 	for b in $PanelContainer/Sections/MapSelect.get_children():
 		if b is Button:
-			b.modulate = Color(1.0, 0.85, 0.4, 1.0) if b.name == map_key \
+			# Button names are "Field"/"Dunes"/"Grove" but map_key is lowercased
+			# at connect time; normalize both sides or the highlight never sticks.
+			b.modulate = Color(1.0, 0.85, 0.4, 1.0) if b.name.to_lower() == map_key \
 					else Color.WHITE
 
 

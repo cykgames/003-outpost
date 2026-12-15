@@ -75,7 +75,10 @@ func _on_turret_popup_turret_requested(type: String) -> void:
 
 
 func _on_turret_projectile_instanced(projectile: Projectile) -> void:
-	projectile_container.add_child(projectile, true)
+	# Pooled projectiles are born under FxPoolRoot; reparent explicitly into
+	# the slot container (keeping the global transform). add_child() on an
+	# already-parented node is an engine ERROR once per shot.
+	projectile.reparent(projectile_container, true)
 
 
 func _on_turret_disabled() -> void:

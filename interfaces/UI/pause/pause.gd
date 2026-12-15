@@ -22,7 +22,9 @@ func _on_resume_pressed() -> void:
 
 func _on_restart_pressed() -> void:
 	_enable(false)
-	Scenes.change_scene(Scenes.MAP_TEMPLATE)
+	# Honor the map chosen in the menu; empty selection falls back to template.
+	Scenes.change_scene(Scenes.selected_map if Scenes.selected_map != "" \
+			else Scenes.MAP_TEMPLATE)
 
 
 func _on_exit_pressed() -> void:

@@ -13,10 +13,15 @@ extends CanvasLayer
 
 var _camera: Camera2D
 var _last_money := -1
+var _last_countdown_second := -1
 var _money_tween: Tween
 
 
 func _ready() -> void:
+	# Sync the money baseline before the first _process tick, otherwise the
+	# startup value reads as "income" and flashes the label green on frame 1.
+	_last_money = Global.money
+	money_label.text = str(Global.money)
 	_build_touch_buttons()
 
 
@@ -81,7 +86,12 @@ func _process(_delta: float) -> void:
 		_last_money = Global.money
 		money_label.text = str(Global.money)
 	if not nextwave_timer.is_stopped():
-		countdown_label.text = str(int(nextwave_timer.time_left) + 1)
+		# Cache the text: only touch the Label when the whole-second value
+		# actually changes instead of rebuilding the string every frame.
+		var sec := int(nextwave_timer.time_left) + 1
+		if sec != _last_countdown_second:
+			_last_countdown_second = sec
+			countdown_label.text = str(sec)
 	# Low-health pulse: cheap modulate alpha, no allocation.
 	if healthbar.max_value > 0.0:
 		var frac := healthbar.value / healthbar.max_value

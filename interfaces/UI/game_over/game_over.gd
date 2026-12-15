@@ -16,7 +16,9 @@ func enable(value: bool) -> void:
 
 func _on_retry_pressed() -> void:
 	enable(false)
-	Scenes.change_scene(Scenes.MAP_TEMPLATE)
+	# Honor the map chosen in the menu; empty selection falls back to template.
+	Scenes.change_scene(Scenes.selected_map if Scenes.selected_map != "" \
+			else Scenes.MAP_TEMPLATE)
 
 
 func _on_exit_pressed() -> void:

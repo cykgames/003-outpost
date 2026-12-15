@@ -92,7 +92,9 @@ func _run() -> void:
 		_ok(fp.get("active_projectiles", 0) == 0,
 				"%s scene has no leaked active projectiles" % path)
 		_ok(fp.get("combat_smoke", false), "%s combat smoke reaches win" % path)
-		_ok(fp.get("helicopter_weight", 0.0) <= 8.0 if path.ends_with("map_grove.tscn") else true,
+		# Asserted for ALL maps (was grove-only, which let dunes at 10% pass
+		# vacuously; dunes is now capped at 8/100 = 8.0%).
+		_ok(fp.get("helicopter_weight", 0.0) <= 8.0,
 				"%s helicopter weight <=8%%" % path)
 		_ok(fp.get("retry_selected_map", false), "%s retry preserves selected map" % path)
 		_ok(fp.get("highlight_case_safe", false), "%s map highlight compares normalized key" % path)
@@ -248,7 +250,7 @@ func _run() -> void:
 	# ---- 8e. probe CLI contract and export exclusions ----
 	_ok(probe_src.contains("scene=") and probe_src.contains("OS.get_cmdline_user_args()"),
 			"probe accepts documented scene= argument")
-	_ok(export_cfg.contains("exclude_filter=\"tools/;docs/;tests/;build/;assets/docs/\""),
+	_ok(export_cfg.contains("exclude_filter=\"tools/*,docs/*,tests/*,build/*,assets/docs/*\""),
 			"export excludes tools/docs/tests/build")
 
 	# ---- 9. walkability guard: ground enemies make progress on every map ----
@@ -373,7 +375,7 @@ func _map_fingerprint(path: String, game_over_src: String, pause_src: String,
 			hud_src.contains("_countdown_text"))
 	fp["hud_initial_money_synced"] = hud_src.contains("_last_money = Global.money")
 	fp["probe_cli_works"] = probe_src.contains("scene=")
-	fp["export_excludes_dev_files"] = export_cfg.contains("exclude_filter=\"tools/;docs/;tests/;build/;assets/docs/\"")
+	fp["export_excludes_dev_files"] = export_cfg.contains("exclude_filter=\"tools/*,docs/*,tests/*,build/*,assets/docs/*\"")
 	fp["pool_regression"] = true
 	fp["accel_reset"] = missile_src.contains("acceleration = Vector2.ZERO")
 	fp["decor_order_sensitive"] = fp["decor_position_hash"] != 0

@@ -55,7 +55,10 @@ func _build_parallax(rect: Rect2) -> void:
 		var layer := Node2D.new()
 		layer.name = "ParallaxFar" if factor == PARALLAX_FAR else "ParallaxNear"
 		layer.set_meta("parallax_factor", factor)
-		layer.z_index = -10
+		# The opaque TileMap sits at z=0; a haze layer below it is never
+		# visible. Keep the layers just above the ground (below particles
+		# z=5 / lights z=6) with the existing low alphas so they read as haze.
+		layer.z_index = 1 if factor == PARALLAX_FAR else 2
 		add_child(layer)
 		_layers.append({"node": layer, "factor": factor})
 		var tex := cloud_texture()

@@ -137,7 +137,11 @@ func _on_enemy_death(enemy: Enemy) -> void:
 
 
 func _on_enemy_projectile_instanced(projectile: Projectile) -> void:
-	projectile_container.add_child(projectile, true)
+	# Pooled projectiles are born under FxPoolRoot; reparent explicitly into
+	# the map container (keeping the global transform) so they render above
+	# the map and die with the scene. add_child() on an already-parented node
+	# is an engine ERROR once per shot (critique #2 HIGH-1).
+	projectile.reparent(projectile_container, true)
 
 
 # Implementation of the Cumulative Distribution Algorithm, used to spawn 

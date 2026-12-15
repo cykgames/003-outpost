@@ -109,9 +109,12 @@ func _explode() -> void:
 		return
 	set_physics_process(false)
 	set_process(false)
-	set_deferred("monitoring", false)
-	set_deferred("monitorable", false)
-	collision_shape.set_deferred("disabled", true)
+	# Direct (not deferred) disables, consistent with prepare()/release():
+	# deferred calls flush at end-of-frame and would clobber a projectile
+	# re-acquired in the same frame (it would fly but never hit anything).
+	monitoring = false
+	monitorable = false
+	collision_shape.disabled = true
 	# play vfx
 	sprite.hide()
 	hit_vfx.show()
