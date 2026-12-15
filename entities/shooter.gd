@@ -32,6 +32,7 @@ var is_mouse_hovering := false  # used to draw detect radius, set by parent scen
 var targets: Array[Node2D]
 var can_shoot := true
 var muzzle_idx := -1  # used in homing mode, otherwise stays negative
+var _drawn_hover := false  # redraw only when the hover state flips
 
 @onready var gun := $Gun as AnimatedSprite2D
 @onready var muzzle_flash := $MuzzleFlash as AnimatedSprite2D
@@ -56,8 +57,11 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	# update draw
-	queue_redraw()
+	# The detect-radius debug circle only changes with the hover state, so
+	# request a redraw on the flip instead of every physics frame.
+	if is_mouse_hovering != _drawn_hover:
+		_drawn_hover = is_mouse_hovering
+		queue_redraw()
 	if not targets.is_empty():
 		# handle the gun rotation
 		var target_pos: Vector2 = targets.front().global_position
@@ -130,7 +134,8 @@ func _on_fire_rate_timer_timeout() -> void:
 
 
 func _instance_projectile(_position: Vector2, target=null) -> void:
-	var projectile: Projectile = projectile_type.instantiate()
+	# Pooled: no instantiate/free per shot (W5 perf goal).
+	var projectile: Projectile = FxPool.acquire(projectile_type.resource_path)
 	projectile.start(_position,
 			rotation + randf_range(-projectile_spread, projectile_spread),
 			projectile_speed, projectile_damage, target)

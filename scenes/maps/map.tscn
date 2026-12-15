@@ -5,6 +5,7 @@
 [ext_resource type="PackedScene" uid="uid://bpnhw7y2qno58" path="res://scenes/maps/camera2D/camera2D.tscn" id="3_0rhbr"]
 [ext_resource type="PackedScene" uid="uid://b8g10g5id7xy5" path="res://scenes/maps/objective/objective.tscn" id="4_4ad64"]
 [ext_resource type="PackedScene" uid="uid://bdyht7kyjay3y" path="res://scenes/maps/spawner/spawner.tscn" id="5_n3p8r"]
+[ext_resource type="PackedScene" path="res://scenes/maps/fx/ambient_fx.tscn" id="6_ambfx"]
 
 [sub_resource type="NavigationPolygon" id="NavigationPolygon_2mvwc"]
 resource_local_to_scene = true
@@ -31,5 +32,10 @@ navigation_layers = 2
 [node name="Objective" parent="." unique_id=324316313 instance=ExtResource("4_4ad64")]
 
 [node name="Spawner" parent="." unique_id=1811623314 instance=ExtResource("5_n3p8r")]
+
+[node name="AmbientFx" parent="." instance=ExtResource("6_ambfx")]
+
+[node name="CanvasModulate" type="CanvasModulate" parent="."]
+color = Color(1, 0.97, 0.92, 1)
 
 [editable path="Spawner"]

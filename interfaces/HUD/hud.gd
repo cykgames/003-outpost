@@ -12,6 +12,8 @@ extends CanvasLayer
 @onready var nextwave_timer := $Info/NextWave/Timer as Timer
 
 var _camera: Camera2D
+var _last_money := -1
+var _money_tween: Tween
 
 
 func _ready() -> void:
@@ -72,9 +74,40 @@ func _on_pause_button_pressed() -> void:
 
 
 func _process(_delta: float) -> void:
-	money_label.text = str(Global.money)
+	# Money label only touches the Label (and flashes) when the value changes;
+	# the old code rebuilt the string every frame.
+	if Global.money != _last_money:
+		_flash_money(Global.money > _last_money)
+		_last_money = Global.money
+		money_label.text = str(Global.money)
 	if not nextwave_timer.is_stopped():
 		countdown_label.text = str(int(nextwave_timer.time_left) + 1)
+	# Low-health pulse: cheap modulate alpha, no allocation.
+	if healthbar.max_value > 0.0:
+		var frac := healthbar.value / healthbar.max_value
+		if frac < 0.3:
+			healthbar.modulate.a = 0.6 + 0.4 * absf(
+					sin(Time.get_ticks_msec() / 180.0))
+		elif healthbar.modulate.a != 1.0:
+			healthbar.modulate.a = 1.0
+
+
+## Feedback flash on the money label: green-ish for income, red for spend.
+func _flash_money(gained: bool) -> void:
+	if _money_tween != null and _money_tween.is_valid():
+		_money_tween.kill()
+	money_label.modulate = Color(0.7, 1.3, 0.7, 1.0) if gained \
+			else Color(1.5, 0.45, 0.35, 1.0)
+	_money_tween = create_tween()
+	_money_tween.tween_property(money_label, "modulate", Color.WHITE, 0.35)
+
+
+## Pop the wave label when a new wave starts.
+func _pulse_wave_label() -> void:
+	wave_label.scale = Vector2(1.3, 1.3)
+	var t := create_tween()
+	t.tween_property(wave_label, "scale", Vector2.ONE, 0.3) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 # Needed to set the healthbar's initial values
@@ -108,3 +141,4 @@ func _on_spawner_enemies_defeated() -> void:
 
 func _on_spawner_wave_started(current_wave: int) -> void:
 	wave_label.text = "Wave: %d" % current_wave
+	_pulse_wave_label()

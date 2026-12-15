@@ -27,10 +27,28 @@ var target  # homing missiles only
 func _ready() -> void:
 	hit_vfx.hide()
 	# handle visibility via VisibleOnScreenNotifier2D node
-	visibility_notifier.screen_entered.connect(show)
+	visibility_notifier.screen_entered.connect(_on_screen_entered)
 	visibility_notifier.screen_exited.connect(hide)
 	# create a one-shot timer for lifetime
 	lifetime_timer.start(lifetime)
+
+
+## Called by FxPool when this instance is (re)used: restores the state a
+## freshly instantiated projectile would have.
+func prepare() -> void:
+	set("_fxpool_in_pool", false)
+	sprite.show()
+	hit_vfx.hide()
+	collision_shape.set_deferred("disabled", false)
+	set_physics_process(true)
+	lifetime_timer.start(lifetime)
+	visible = true
+
+
+func _on_screen_entered() -> void:
+	# pooled (released) projectiles must stay hidden until acquired again
+	if not get("_fxpool_in_pool"):
+		show()
 
 
 func _physics_process(delta: float) -> void:
@@ -77,8 +95,18 @@ func _explode() -> void:
 
 
 func _on_lifetime_timer_timeout() -> void:
-	queue_free()
+	_retire()
 
 
 func _on_hit_vfx_animation_finished() -> void:
-	queue_free()
+	_retire()
+
+
+## Return to the FxPool instead of freeing; falls back to queue_free when the
+## autoload is absent (e.g. bare tool scenes).
+func _retire() -> void:
+	var pool := get_node_or_null("/root/FxPool")
+	if pool != null:
+		pool.release(self)
+	else:
+		queue_free()

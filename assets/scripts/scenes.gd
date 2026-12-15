@@ -14,6 +14,18 @@ const MISSILE_TURRET := "res://entities/turrets/missile/missile_turret.tscn"
 # Scenes
 const MAIN_MENU := "res://interfaces/UI/menu/menu.tscn"
 const MAP_TEMPLATE := "res://scenes/maps/map_template.tscn"
+const MAP_DUNES := "res://scenes/maps/map_dunes.tscn"
+const MAP_GROVE := "res://scenes/maps/map_grove.tscn"
+## Map select keys shown in the main menu; order = button order.
+const MAP_KEYS := ["field", "dunes", "grove"]
+const MAP_PATHS := {
+	"field": MAP_TEMPLATE,
+	"dunes": MAP_DUNES,
+	"grove": MAP_GROVE,
+}
+
+## Map chosen in the menu; empty = MAP_TEMPLATE.
+var selected_map := ""
 
 
 static func get_enemy_path(enemy_name: String) -> String:

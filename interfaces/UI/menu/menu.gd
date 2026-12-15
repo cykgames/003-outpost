@@ -6,6 +6,7 @@ extends Control
 
 
 func _ready() -> void:
+	_ready_map_select()
 	# Upstream HowToPlay shows desktop mouse instructions; on touch devices
 	# swap them for the mobile control scheme (drag pan, button zoom, pause).
 	if DisplayServer.is_touchscreen_available():
@@ -17,7 +18,31 @@ func _ready() -> void:
 
 
 func _on_start_pressed() -> void:
-	Scenes.change_scene(Scenes.MAP_TEMPLATE)
+	var target := Scenes.selected_map if Scenes.selected_map != "" \
+			else Scenes.MAP_TEMPLATE
+	Scenes.change_scene(target)
+
+
+## Map select: remember the choice and restyle the three buttons.
+func _on_map_pressed(map_key: String) -> void:
+	Scenes.selected_map = Scenes.MAP_PATHS[map_key]
+	for b in $PanelContainer/Sections/MapSelect.get_children():
+		if b is Button:
+			b.modulate = Color(1.0, 0.85, 0.4, 1.0) if b.name == map_key \
+					else Color.WHITE
+
+
+func _ready_map_select() -> void:
+	var sel := $PanelContainer/Sections/MapSelect
+	if sel == null:
+		return
+	for b in sel.get_children():
+		if b is Button:
+			var key := b.name.to_lower()
+			b.pressed.connect(_on_map_pressed.bind(key))
+	if Scenes.selected_map == "":
+		Scenes.selected_map = Scenes.MAP_TEMPLATE
+	_on_map_pressed("field")
 
 
 func _on_quit_pressed() -> void:
