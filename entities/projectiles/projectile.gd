@@ -16,6 +16,18 @@ var speed: int
 var damage: int
 var velocity: Vector2
 var target  # homing missiles only
+# Pool membership flag: true while the instance sits in FxPool's free list.
+# Underscore-prefixed script vars are exposed through Object.get/set under
+# their backing-property name, without the leading underscore.
+var _fxpool_in_pool := false
+
+
+func pool_flag() -> bool:
+	return _fxpool_in_pool
+
+
+func set_pool_flag(value: bool) -> void:
+	_fxpool_in_pool = value
 
 @onready var sprite := $Sprite2D as Sprite2D
 @onready var hit_vfx := $HitVfx as AnimatedSprite2D
@@ -30,16 +42,21 @@ func _ready() -> void:
 	visibility_notifier.screen_entered.connect(_on_screen_entered)
 	visibility_notifier.screen_exited.connect(hide)
 	# create a one-shot timer for lifetime
+	lifetime_timer.one_shot = true
 	lifetime_timer.start(lifetime)
 
 
 ## Called by FxPool when this instance is (re)used: restores the state a
 ## freshly instantiated projectile would have.
 func prepare() -> void:
-	set("_fxpool_in_pool", false)
+	set_pool_flag(false)
 	sprite.show()
 	hit_vfx.hide()
-	collision_shape.set_deferred("disabled", false)
+	# Direct (not deferred) so a re-acquired projectile is collision-ready in
+	# the same frame the shooter starts it; _explode() disabled these.
+	collision_shape.disabled = false
+	monitoring = true
+	monitorable = true
 	set_physics_process(true)
 	lifetime_timer.start(lifetime)
 	visible = true
@@ -47,7 +64,7 @@ func prepare() -> void:
 
 func _on_screen_entered() -> void:
 	# pooled (released) projectiles must stay hidden until acquired again
-	if not get("_fxpool_in_pool"):
+	if not pool_flag():
 		show()
 
 
@@ -85,13 +102,21 @@ func _on_projectile_area_entered(area: Area2D) -> void:
 
 
 func _explode() -> void:
-	# stop the bullet and disable collision
+	# Stop the bullet and disable collision. The one-shot timer is started
+	# only when the projectile is still active, so duplicate hit callbacks
+	# cannot schedule a second release.
+	if pool_flag():
+		return
 	set_physics_process(false)
+	set_process(false)
+	set_deferred("monitoring", false)
+	set_deferred("monitorable", false)
 	collision_shape.set_deferred("disabled", true)
 	# play vfx
 	sprite.hide()
 	hit_vfx.show()
 	hit_vfx.play("hit")
+	lifetime_timer.start(lifetime)
 
 
 func _on_lifetime_timer_timeout() -> void:

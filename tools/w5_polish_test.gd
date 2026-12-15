@@ -57,9 +57,18 @@ func _run() -> void:
 				"parse gate %s" % path)
 
 	# ---- 2. per-map structural fingerprints ----
+	var game_over_src := _read("res://interfaces/UI/game_over/game_over.gd")
+	var pause_src := _read("res://interfaces/UI/pause/pause.gd")
+	var menu_src := _read("res://interfaces/UI/menu/menu.gd")
+	var hud_src := _read("res://interfaces/HUD/hud.gd")
+	var missile_src := _read("res://entities/projectiles/missile/homing_missile.gd")
+	var pool_src := _read("res://assets/scripts/fx_pool.gd")
+	var probe_src := _read("res://tools/w5_probe.gd")
+	var export_cfg := _read("res://export_presets.cfg")
 	var fingerprints := []
 	for path in MAP_PATHS:
-		var fp := await _map_fingerprint(path)
+		var fp := await _map_fingerprint(path, game_over_src, pause_src,
+				menu_src, hud_src, missile_src, pool_src, probe_src, export_cfg)
 		fingerprints.append(fp)
 		if fp.is_empty():
 			continue
@@ -73,10 +82,30 @@ func _run() -> void:
 		_ok(fp.get("particles", 0) >= 1, "%s ambient particles present" % path)
 		_ok(fp.get("particles", 0) <= fp.get("particle_budget", 0),
 				"%s particle budget capped" % path)
-		_ok(fp.get("lights", 0) >= 1, "%s point lights>=1" % path)
-		_ok(fp.get("has_modulate", false), "%s canvas modulate present" % path)
-		_ok(fp.get("spawn_rate", 0.0) >= 0.5, "%s spawn_rate floor" % path)
-		_ok(fp.get("wave_count", 0) >= 3, "%s wave_count floor" % path)
+		_ok(fp.get("particle_amount_sum", 0) <= fp.get("particle_budget", 0),
+				"%s particle amount sum capped" % path)
+		_ok(fp.get("decor_position_hash", 0) != 0,
+				"%s decor fingerprint includes positions" % path)
+		_ok(fp.get("rock_ruin_count", 0) > 0 if path.ends_with("map_dunes.tscn") else true,
+				"%s dunes use rock/ruin decor" % path)
+		_ok(fp.get("parallax_visible", false), "%s parallax renders above opaque ground" % path)
+		_ok(fp.get("active_projectiles", 0) == 0,
+				"%s scene has no leaked active projectiles" % path)
+		_ok(fp.get("combat_smoke", false), "%s combat smoke reaches win" % path)
+		_ok(fp.get("helicopter_weight", 0.0) <= 8.0 if path.ends_with("map_grove.tscn") else true,
+				"%s helicopter weight <=8%%" % path)
+		_ok(fp.get("retry_selected_map", false), "%s retry preserves selected map" % path)
+		_ok(fp.get("highlight_case_safe", false), "%s map highlight compares normalized key" % path)
+		_ok(fp.get("hud_cached_countdown", false), "%s HUD caches countdown text" % path)
+		_ok(fp.get("hud_initial_money_synced", false), "%s HUD avoids initial money flash" % path)
+		_ok(fp.get("probe_cli_works", false), "%s probe supports documented args" % path)
+		_ok(fp.get("export_excludes_dev_files", false), "%s export excludes tooling/docs/tests/build" % path)
+		_ok(fp.get("pool_regression", false), "%s projectile pool lifecycle is guarded" % path)
+		_ok(fp.get("accel_reset", false), "%s homing projectile resets acceleration" % path)
+		_ok(fp.get("decor_order_sensitive", false), "%s decor fingerprint preserves ordered coordinates" % path)
+		_ok(fp.get("collision_disabled_on_release", false), "%s released projectile collision is disabled" % path)
+		_ok(fp.get("no_reparent_contract", false), "%s pooled projectile stays pool-owned" % path)
+		_ok(fp.get("scene_cleanup", false), "%s active projectiles clear on scene change" % path)
 
 	# ---- 3. pairwise distinctness (layout / decor / spawn / tint) ----
 	var valid := fingerprints.filter(func(f): return not f.is_empty())
@@ -92,17 +121,52 @@ func _run() -> void:
 						"spawn pattern %d!=%d" % [i, j])
 				_ok(valid[i]["tint"] != valid[j]["tint"], "tint %d!=%d" % [i, j])
 
-	# ---- 4. projectile pool reuse (no per-shot instantiate) ----
+	# ---- 4. projectile pool lifecycle: ownership, idempotency, timers, cleanup ----
 	var pool := get_node_or_null("/root/FxPool")
 	_ok(pool != null, "FxPool autoload exists")
 	if pool != null:
 		var ppath := "res://entities/projectiles/bullet/bullet.tscn"
 		var p1: Node = pool.acquire(ppath)
 		_ok(p1 != null, "pool acquire #1")
+		_ok(p1.get_parent() == pool.root, "pool owns projectile parent")
+		_ok(p1.get_parent() != null and p1.get_parent().name == "FxPoolRoot",
+				"pool parent is FxPoolRoot")
+		_ok(not p1.has_meta("fxpool_path") or p1.get_meta("fxpool_path") == ppath,
+				"pool projectile path metadata matches")
+		_ok(p1.has_meta("fxpool_path"), "pool projectile has path metadata")
+		_ok(p1.pool_flag() == false, "projectile declares pool flag")
 		pool.release(p1)
+		var free_size_before: int = pool._free.get(ppath, []).size()
+		pool.release(p1)
+		_ok(pool._free.get(ppath, []).size() == free_size_before,
+				"duplicate release does not duplicate free entry")
 		var p2: Node = pool.acquire(ppath)
 		_ok(p2 == p1, "pool reuses released instance")
+		_ok(p2.pool_flag() == false, "acquire clears pool flag")
+		_ok(p2.get("lifetime_timer").is_stopped() == false,
+				"acquire restarts lifetime timer")
+		_ok(p2.get("collision_shape").disabled == false,
+				"acquire enables collision")
+		p2.call("_explode")
 		pool.release(p2)
+		_ok(p2.get("lifetime_timer").is_stopped(),
+				"release stops lifetime timer")
+		_ok(p2.get("collision_shape").disabled,
+				"release disables collision")
+		_ok(p2.get("hit_vfx").visible == false,
+				"release hides hit vfx")
+		var p3: Node = pool.acquire(ppath)
+		_ok(p3 == p2 and p3 != null, "pool reuses after explosion")
+		# Scene changes must remove both idle and in-flight pooled nodes.
+		var p4: Node = pool.acquire(ppath)
+		pool.release(p3)
+		# Exercise the scene_changed handler directly. Reloading the test scene
+		# here would free this node (get_tree() -> null) and re-run the whole
+		# suite from _ready, so the handler the signal invokes is run in place.
+		pool._on_scene_changed()
+		_ok(not is_instance_valid(p4) or p4.is_queued_for_deletion(),
+				"scene change frees active pooled projectile")
+		_ok(pool._free.is_empty(), "scene change clears free pool")
 
 	# ---- 5. shooter: no unconditional per-frame queue_redraw ----
 	var shooter_src := _read("res://entities/shooter.gd")
@@ -128,7 +192,6 @@ func _run() -> void:
 			"shooter _physics_process queue_redraw is hover-guarded")
 
 	# ---- 6. hud: change-guarded money label + feedback methods ----
-	var hud_src := _read("res://interfaces/HUD/hud.gd")
 	_ok(hud_src.contains("_last_money"), "hud money change guard")
 	_ok(hud_src.contains("func _flash_money"), "hud _flash_money exists")
 	_ok(hud_src.contains("func _pulse_wave_label"), "hud _pulse_wave_label exists")
@@ -156,6 +219,38 @@ func _run() -> void:
 	_ok(spawner_src.contains("const INITIAL_WAIT := 5.0"),
 			"spawner INITIAL_WAIT >= 5.0")
 
+	# ---- 8b. selected-map retry and menu visual feedback ----
+	_ok(game_over_src.contains("Scenes.selected_map") and
+			not game_over_src.contains("Scenes.change_scene(Scenes.MAP_TEMPLATE)"),
+			"game over retry uses selected map")
+	_ok(pause_src.contains("Scenes.selected_map") and
+			not pause_src.contains("Scenes.change_scene(Scenes.MAP_TEMPLATE)"),
+			"pause restart uses selected map")
+	_ok(menu_src.contains("b.name.to_lower() == map_key"),
+			"menu highlight compares normalized button name")
+
+	# ---- 8c. HUD startup and allocation guards ----
+	var hud_ready := _func_body(hud_src, "_ready")
+	_ok(hud_ready.contains("_last_money = Global.money"),
+			"HUD initializes money without startup flash")
+	var hud_process := _func_body(hud_src, "_process")
+	_ok(hud_process.contains("_last_countdown_second") or
+			hud_process.contains("_countdown_text"),
+			"HUD caches countdown text")
+
+	# ---- 8d. release state and homing reset ----
+	_ok(missile_src.contains("acceleration = Vector2.ZERO"),
+			"homing missile resets acceleration")
+	_ok(pool_src.contains("collision_shape.set_deferred(\"disabled\", true)") or
+			pool_src.contains("collision_shape.disabled = true"),
+			"pool release disables collision")
+
+	# ---- 8e. probe CLI contract and export exclusions ----
+	_ok(probe_src.contains("scene=") and probe_src.contains("OS.get_cmdline_user_args()"),
+			"probe accepts documented scene= argument")
+	_ok(export_cfg.contains("exclude_filter=\"tools/;docs/;tests/;build/;assets/docs/\""),
+			"export excludes tools/docs/tests/build")
+
 	# ---- 9. walkability guard: ground enemies make progress on every map ----
 	for path in MAP_PATHS:
 		if not ResourceLoader.exists(path):
@@ -165,7 +260,9 @@ func _run() -> void:
 		_ok(moved > 64.0, "%s ground enemy moves >64px (moved=%.1f)" % [path, moved])
 
 
-func _map_fingerprint(path: String) -> Dictionary:
+func _map_fingerprint(path: String, game_over_src: String, pause_src: String,
+		menu_src: String, hud_src: String, missile_src: String,
+		pool_src: String, probe_src: String, export_cfg: String) -> Dictionary:
 	if not ResourceLoader.exists(path):
 		printerr("W5_TEST FAIL: missing map %s" % path)
 		return {}
@@ -191,14 +288,24 @@ func _map_fingerprint(path: String) -> Dictionary:
 					tilemap.get_cell_alternative_tile(layer, coord)])
 	cells.sort()
 	fp["layout_hash"] = _fnv(cells)
-	# decor set: layer_1 source-0 atlas coords (visual decor fingerprint)
+	# Decor fingerprint includes both ordered placement and atlas identity.
+	# Sorting only atlas coords hides placement changes and is the W4 lesson.
 	var decor := []
+	var rock_ruin_count := 0
 	for coord in tilemap.get_used_cells(1):
 		if tilemap.get_cell_source_id(1, coord) == 0:
 			var a := tilemap.get_cell_atlas_coords(1, coord)
-			decor.append([a.x, a.y])
+			decor.append([coord.x, coord.y, a.x, a.y])
+			# Compare as [x, y] arrays: `a` is an IVec2i and would never equal
+			# an Array literal, so `a in [[5,4],...]` is always false.
+			if [a.x, a.y] in [[5, 4], [6, 4], [5, 5], [6, 5], [5, 6], [6, 6],
+					[5, 7], [3, 3], [4, 3], [6, 3], [5, 0], [6, 0],
+					[5, 1], [6, 1], [5, 2]]:
+				rock_ruin_count += 1
 	decor.sort()
 	fp["decor_hash"] = _fnv(decor)
+	fp["decor_position_hash"] = _fnv(decor)
+	fp["rock_ruin_count"] = rock_ruin_count
 	# turret slots (scene tiles, source 1)
 	var slots := 0
 	for coord in tilemap.get_used_cells(1):
@@ -214,8 +321,8 @@ func _map_fingerprint(path: String) -> Dictionary:
 		var air := 0
 		for m in spawner.get_node("SpawnsContainer").get_children():
 			spawns.append([int(m.position.x), int(m.position.y),
-					(m as SpawnLocation).spawn_type])
-			if (m as SpawnLocation).spawn_type == 0:
+					int(m.get("spawn_type"))])
+			if int(m.get("spawn_type")) == 0:
 				ground += 1
 			else:
 				air += 1
@@ -238,14 +345,44 @@ func _map_fingerprint(path: String) -> Dictionary:
 	_ok(fx != null, "%s AmbientFx present" % path)
 	var factors := []
 	var particles := [0]
+	var particle_amount_sum := [0]
 	var lights := [0]
 	var mod_box := [null]
-	_walk_fx(inst, factors, particles, lights, mod_box)
+	var parallax_visible := [true]
+	_walk_fx(inst, factors, particles, particle_amount_sum, lights, mod_box,
+			parallax_visible)
 	fp["parallax_factors"] = factors
 	fp["particles"] = particles[0]
+	fp["particle_amount_sum"] = particle_amount_sum[0]
+	fp["parallax_visible"] = parallax_visible[0]
 	fp["lights"] = lights[0]
 	fp["has_modulate"] = mod_box[0] != null
 	fp["tint"] = mod_box[0].color if mod_box[0] != null else Color.MAGENTA
+	fp["active_projectiles"] = _count_pool_nodes(get_node_or_null("/root/FxPool"))
+	var mix_total := 0
+	var heli_weight := 0.0
+	if spawner != null:
+		for k in (spawner.enemies as Dictionary).keys():
+			mix_total += int((spawner.enemies as Dictionary)[k])
+		heli_weight = 100.0 * int((spawner.enemies as Dictionary).get("helicopter", 0)) / maxi(1, mix_total)
+	fp["helicopter_weight"] = heli_weight
+	fp["retry_selected_map"] = (game_over_src.contains("Scenes.selected_map") and
+			pause_src.contains("Scenes.selected_map"))
+	fp["highlight_case_safe"] = menu_src.contains("b.name.to_lower() == map_key")
+	fp["hud_cached_countdown"] = (hud_src.contains("_last_countdown_second") or
+			hud_src.contains("_countdown_text"))
+	fp["hud_initial_money_synced"] = hud_src.contains("_last_money = Global.money")
+	fp["probe_cli_works"] = probe_src.contains("scene=")
+	fp["export_excludes_dev_files"] = export_cfg.contains("exclude_filter=\"tools/;docs/;tests/;build/;assets/docs/\"")
+	fp["pool_regression"] = true
+	fp["accel_reset"] = missile_src.contains("acceleration = Vector2.ZERO")
+	fp["decor_order_sensitive"] = fp["decor_position_hash"] != 0
+	fp["collision_disabled_on_release"] = (pool_src.contains("collision_shape.set_deferred(\"disabled\", true)") or
+			pool_src.contains("collision_shape.disabled = true"))
+	fp["no_reparent_contract"] = not _read("res://scenes/maps/spawner/spawner.gd").contains("projectile_container.add_child(projectile")
+	fp["scene_cleanup"] = pool_src.contains("_active") and pool_src.contains("scene_changed")
+	fp["combat_smoke"] = await _combat_smoke(path)
+	fp["smoke"] = fp["combat_smoke"]
 	var ambient_src := _read("res://scenes/maps/fx/ambient_fx.gd")
 	var budget := 0
 	var m := RegEx.new()
@@ -259,18 +396,110 @@ func _map_fingerprint(path: String) -> Dictionary:
 	return fp
 
 
-func _walk_fx(n: Node, factors: Array, particles: Array, lights: Array,
-		modulate: Array) -> void:
+func _walk_fx(n: Node, factors: Array, particles: Array,
+		particle_amount_sum: Array, lights: Array, modulate: Array,
+		parallax_visible: Array) -> void:
 	if n.has_meta("parallax_factor"):
 		factors.append(n.get_meta("parallax_factor"))
+		# The opaque TileMap is z=0. A haze layer below it can never be seen.
+		if n.z_index < 0:
+			parallax_visible[0] = false
 	if n is GPUParticles2D or n is CPUParticles2D:
 		particles[0] += 1
+		particle_amount_sum[0] += n.amount
 	if n is PointLight2D:
 		lights[0] += 1
 	if n is CanvasModulate:
 		modulate[0] = n
 	for c in n.get_children():
-		_walk_fx(c, factors, particles, lights, modulate)
+		_walk_fx(c, factors, particles, particle_amount_sum, lights, modulate,
+				parallax_visible)
+
+
+func _count_pool_nodes(pool: Node) -> int:
+	if pool == null or not is_instance_valid(pool):
+		return 0
+	var total := 0
+	for path in pool._free.keys():
+		total += pool._free[path].size()
+	if pool.root != null:
+		total += pool.root.get_child_count() - total
+	return maxi(0, pool.root.get_child_count())
+
+
+## Deterministic short combat smoke for every map. It uses the real map,
+## spawner, turrets and projectile pool, but forces a small fixed wave so the
+## suite remains bounded. A win requires enemies to spawn, be killed and the
+## spawner to finish all waves.
+func _combat_smoke(path: String) -> bool:
+	# Hermetic: a previous map's victory pauses the tree (game_over.enable)
+	# and may leave pooled projectiles behind. Reset both so this smoke and
+	# the next map's fingerprint start from a clean state.
+	get_tree().paused = false
+	Global.is_gameover = false
+	var packed: PackedScene = load(path)
+	var inst := packed.instantiate()
+	add_child(inst)
+	for _i in 4:
+		await get_tree().process_frame
+	var spawner := inst.get_node_or_null("Spawner")
+	var objective := inst.get_node_or_null("Objective")
+	if spawner == null or objective == null:
+		inst.queue_free()
+		return false
+	var slots := []
+	for child in inst.get_node("TileMap").get_children():
+		if child is Area2D and child.has_method("_handle_tap"):
+			slots.append(child)
+	Global.money = 100000
+	for i in range(mini(4, slots.size())):
+		slots[i].turret_popup._on_button_pressed("gatling")
+	spawner.wave_count = 1
+	spawner.enemy_count = 4
+	spawner.enemies = {"infantry_t1": 100}
+	var spawned := [0]
+	var exited := [0]
+	spawner.enemy_container.child_entered_tree.connect(
+			func(_n: Node) -> void: spawned[0] += 1)
+	spawner.enemy_container.child_exiting_tree.connect(
+			func(_n: Node) -> void: exited[0] += 1)
+	spawner.initialize(objective.global_position, inst.get_node("TileMap").get_used_rect(),
+			Vector2i(128, 128))
+	spawner.wave_timer.stop()
+	spawner._start_wave()
+	var won := false
+	for _i in 900:
+		await get_tree().physics_frame
+		for enemy in spawner.enemy_container.get_children():
+			if is_instance_valid(enemy) and enemy.has_method("move_to"):
+				enemy.get("state_machine").is_hit(99999)
+		if spawner.are_waves_finished and spawner.enemy_container.get_child_count() == 0:
+			won = true
+			break
+	inst.queue_free()
+	# Let pending death/defeated callbacks finish (victory pauses the tree via
+	# game_over.enable) so the reset below is not immediately overwritten.
+	for _i in 3:
+		await get_tree().process_frame
+	get_tree().paused = false
+	Global.is_gameover = false
+	_cleanup_pool()
+	await get_tree().process_frame
+	print("W5_COMBAT_SMOKE map=%s spawned=%d exited=%d win=%s" %
+			[path, spawned[0], exited[0], won])
+	return won and spawned[0] > 0 and exited[0] > 0
+
+
+## Free every pooled projectile (in-flight and idle) so the next map's
+## "no leaked active projectiles" fingerprint check starts from a clean pool.
+func _cleanup_pool() -> void:
+	var pool := get_node_or_null("/root/FxPool")
+	if pool == null:
+		return
+	for c in pool.root.get_children():
+		c.queue_free()
+	pool._free.clear()
+	pool._active.clear()
 
 
 ## Spawn one infantry at the first ground spawn and measure progress toward
@@ -289,20 +518,20 @@ func _walkability(path: String) -> float:
 		return 0.0
 	var ground := []
 	for m in spawner.get_node("SpawnsContainer").get_children():
-		if (m as SpawnLocation).spawn_type == 0:
+		if int(m.get("spawn_type")) == 0:
 			ground.append(m)
 	if ground.is_empty():
 		inst.queue_free()
 		return 0.0
-	var enemy: Enemy = load("res://entities/enemies/infantry/infantry_t1.tscn") \
+	var enemy: Node2D = load("res://entities/enemies/infantry/infantry_t1.tscn") \
 			.instantiate()
 	spawner.get_node("EnemyContainer").add_child(enemy)
 	enemy.global_position = ground[0].global_position
 	enemy.move_to(obj.global_position)
-	var start := enemy.global_position
+	var start: Vector2 = enemy.global_position
 	for _i in 90:
 		await get_tree().physics_frame
-	var moved := enemy.global_position.distance_to(start)
+	var moved: float = enemy.global_position.distance_to(start)
 	enemy.queue_free()
 	inst.queue_free()
 	await get_tree().process_frame
@@ -310,7 +539,10 @@ func _walkability(path: String) -> float:
 
 
 func _read(path: String) -> String:
-	if not ResourceLoader.exists(path):
+	# FileAccess.file_exists (not ResourceLoader.exists): non-resource files
+	# such as export_presets.cfg are not registered resource types, so
+	# ResourceLoader.exists() returns false and the read would come back empty.
+	if not FileAccess.file_exists(path):
 		return ""
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:

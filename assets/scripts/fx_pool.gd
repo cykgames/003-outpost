@@ -8,6 +8,7 @@ const MAX_PER_TYPE := 64
 
 var root := Node2D.new()
 var _free := {}
+var _active := {}
 
 
 func _ready() -> void:
@@ -27,6 +28,9 @@ func acquire(path: String) -> Node:
 		root.add_child(p)
 	else:
 		p = arr.pop_back()
+	var active: Array = _active.get(path, [])
+	active.append(p)
+	_active[path] = active
 	p.prepare()
 	return p
 
@@ -35,16 +39,29 @@ func acquire(path: String) -> Node:
 func release(p: Node) -> void:
 	if p == null or not is_instance_valid(p):
 		return
-	if p.get("_fxpool_in_pool"):
+	if p.pool_flag():
 		return
-	p.set("_fxpool_in_pool", true)
 	var path: String = p.get_meta("fxpool_path", "")
+	var active: Array = _active.get(path, [])
+	if p in active:
+		active.erase(p)
+		_active[path] = active
+	p.set_pool_flag(true)
 	var parent := p.get_parent()
 	if parent != null:
 		parent.remove_child(p)
 	root.add_child(p)
 	p.set_physics_process(false)
 	p.hide()
+	p.get_node("HitVfx").hide()
+	# Direct disable (not deferred) so the collision-off state is observable
+	# immediately after release() returns, matching prepare()'s direct enable.
+	var collision_shape := p.get_node_or_null("CollisionShape2D") as CollisionShape2D
+	if collision_shape != null:
+		collision_shape.disabled = true
+	var lifetime := p.get_node_or_null("LifetimeTimer") as Timer
+	if lifetime != null:
+		lifetime.stop()
 	var arr: Array = _free.get(path, [])
 	arr.append(p)
 	_free[path] = arr
@@ -54,8 +71,13 @@ func release(p: Node) -> void:
 
 
 func _on_scene_changed() -> void:
+	for path in _active.keys():
+		for p in _active[path]:
+			if is_instance_valid(p):
+				p.queue_free()
 	for path in _free.keys():
 		for p in _free[path]:
 			if is_instance_valid(p):
 				p.queue_free()
+	_active.clear()
 	_free.clear()

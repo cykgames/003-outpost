@@ -27,7 +27,7 @@ position = Vector2(5440, 1344)
 [node name="Spawner" parent="." index="4"]
 spawn_rate = 3.0
 enemy_count = 22
-enemies = { "infantry_t1": 35, "infantry_t2": 30, "tank": 10, "helicopter": 25 }
+enemies = { "infantry_t1": 35, "infantry_t2": 30, "tank": 10, "helicopter": 6 }
 
 [node name="SpawnLocation1" parent="Spawner/SpawnsContainer" index="0"]
 position = Vector2(576, 576)
