@@ -86,8 +86,17 @@ func _run() -> void:
 				"%s particle amount sum capped" % path)
 		_ok(fp.get("decor_position_hash", 0) != 0,
 				"%s decor fingerprint includes positions" % path)
-		_ok(fp.get("rock_ruin_count", 0) > 0 if path.ends_with("map_dunes.tscn") else true,
-				"%s dunes use rock/ruin decor" % path)
+		# Real check (W5 FIX3): the dunes decor set must contain ZERO green
+		# foliage cells, classified from the placed cells' atlas coords via
+		# the tilesheet pixels (rule: g > r+0.02 AND g-b > 0.18). The old
+		# rock_ruin_count>0 whitelist was identical to DUNES_DECOR and passed
+		# vacuously while 44/63 placed cells were green bush.
+		if path.ends_with("map_dunes.tscn"):
+			_ok(fp.get("dunes_decor_cells", 0) > 0,
+					"%s dunes decor cells placed" % path)
+			_ok(fp.get("dunes_green_decor", -1) == 0,
+					"%s dunes decor has 0 green-bush cells (green=%s/%s)" %
+					[path, fp.get("dunes_green_decor"), fp.get("dunes_decor_cells")])
 		_ok(fp.get("parallax_visible", false), "%s parallax renders above opaque ground" % path)
 		_ok(fp.get("active_projectiles", 0) == 0,
 				"%s scene has no leaked active projectiles" % path)
@@ -293,21 +302,21 @@ func _map_fingerprint(path: String, game_over_src: String, pause_src: String,
 	# Decor fingerprint includes both ordered placement and atlas identity.
 	# Sorting only atlas coords hides placement changes and is the W4 lesson.
 	var decor := []
-	var rock_ruin_count := 0
+	var dunes_decor_cells := 0
+	var dunes_green_decor := 0
 	for coord in tilemap.get_used_cells(1):
 		if tilemap.get_cell_source_id(1, coord) == 0:
 			var a := tilemap.get_cell_atlas_coords(1, coord)
 			decor.append([coord.x, coord.y, a.x, a.y])
-			# Compare as [x, y] arrays: `a` is an IVec2i and would never equal
-			# an Array literal, so `a in [[5,4],...]` is always false.
-			if [a.x, a.y] in [[5, 4], [6, 4], [5, 5], [6, 5], [5, 6], [6, 6],
-					[5, 7], [3, 3], [4, 3], [6, 3], [5, 0], [6, 0],
-					[5, 1], [6, 1], [5, 2]]:
-				rock_ruin_count += 1
+			if path.ends_with("map_dunes.tscn"):
+				dunes_decor_cells += 1
+				if _is_green_atlas_cell(a.x, a.y):
+					dunes_green_decor += 1
 	decor.sort()
 	fp["decor_hash"] = _fnv(decor)
 	fp["decor_position_hash"] = _fnv(decor)
-	fp["rock_ruin_count"] = rock_ruin_count
+	fp["dunes_decor_cells"] = dunes_decor_cells
+	fp["dunes_green_decor"] = dunes_green_decor
 	# turret slots (scene tiles, source 1)
 	var slots := 0
 	for coord in tilemap.get_used_cells(1):
@@ -550,6 +559,39 @@ func _read(path: String) -> String:
 	if f == null:
 		return ""
 	return f.get_as_text()
+
+
+## Green-foliage classifier for a tilesheet atlas cell, same rule as the
+## W5 FIX3 RED probe (verified separation: bush tiles g-b >= 0.28, gray/
+## mossy rocks g-b <= 0.14, brown scorch/dead-shrub g < r):
+##   green  <=>  g > r + 0.02  AND  (g - b) > 0.18
+## Average over opaque pixels (alpha >= 128), sampling every 2nd pixel.
+func _is_green_atlas_cell(ax: int, ay: int) -> bool:
+	const SHEET := "res://scenes/maps/assets/textures/field_tilesheet.png"
+	const CELL := 128
+	var tex := load(SHEET) as Texture2D
+	if tex == null:
+		printerr("W5_TEST FAIL: tilesheet missing %s" % SHEET)
+		return false
+	var img := tex.get_image()
+	if img == null:
+		return false
+	var rs := 0.0
+	var gs := 0.0
+	var bs := 0.0
+	var n := 0
+	for yy in range(ay * CELL, (ay + 1) * CELL, 2):
+		for xx in range(ax * CELL, (ax + 1) * CELL, 2):
+			var c := img.get_pixel(xx, yy)
+			if c.a < 0.5:
+				continue
+			rs += c.r
+			gs += c.g
+			bs += c.b
+			n += 1
+	if n == 0:
+		return false
+	return (gs / n > rs / n + 0.02) and ((gs - bs) / n > 0.18)
 
 
 func _func_body(src: String, name: String) -> String:

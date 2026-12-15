@@ -20,6 +20,11 @@ var target  # homing missiles only
 # Underscore-prefixed script vars are exposed through Object.get/set under
 # their backing-property name, without the leading underscore.
 var _fxpool_in_pool := false
+# Re-arm guard: _explode() disables collision via deferred writes (required
+# inside signal callbacks); prepare() re-enables it directly, so a projectile
+# re-acquired in the same frame must not have its pending disable flush land
+# on the fresh state.
+var _exploded := false
 
 
 func pool_flag() -> bool:
@@ -53,7 +58,10 @@ func prepare() -> void:
 	sprite.show()
 	hit_vfx.hide()
 	# Direct (not deferred) so a re-acquired projectile is collision-ready in
-	# the same frame the shooter starts it; _explode() disabled these.
+	# the same frame the shooter starts it. _explode() disables collision via
+	# deferred writes (engine requirement inside signal callbacks); clear the
+	# re-arm guard so a pending disable flush cannot clobber this fresh state.
+	_exploded = false
 	collision_shape.disabled = false
 	monitoring = true
 	monitorable = true
@@ -107,14 +115,21 @@ func _explode() -> void:
 	# cannot schedule a second release.
 	if pool_flag():
 		return
+	if _exploded:
+		return
+	_exploded = true
 	set_physics_process(false)
 	set_process(false)
-	# Direct (not deferred) disables, consistent with prepare()/release():
-	# deferred calls flush at end-of-frame and would clobber a projectile
-	# re-acquired in the same frame (it would fly but never hit anything).
-	monitoring = false
-	monitorable = false
-	collision_shape.disabled = true
+	# Deferred writes are REQUIRED here: _explode() runs inside the
+	# body_entered/area_entered signal callbacks, and the engine rejects
+	# direct collision-state changes during signal dispatch / query flush
+	# ("Function blocked during in/out signal", "Can't change this state
+	# while flushing queries"). prepare() re-arms directly and clears the
+	# _exploded guard, so a same-frame re-acquire is not clobbered by the
+	# pending flush.
+	set_deferred("monitoring", false)
+	set_deferred("monitorable", false)
+	collision_shape.set_deferred("disabled", true)
 	# play vfx
 	sprite.hide()
 	hit_vfx.show()

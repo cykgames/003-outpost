@@ -20,8 +20,13 @@ WATER = {
     "bl": (0, 7), "b": (1, 7), "br": (2, 7),
 }
 
-DUNES_DECOR = [(5, 4), (6, 4), (5, 5), (6, 5), (5, 6), (6, 6), (5, 7),
-               (3, 3), (4, 3), (6, 3), (5, 0), (6, 0), (5, 1), (6, 1), (5, 2)]
+# Dunes decor: gray rock / brown scorch / mossy ruin only. The 11 green-bush
+# atlas coords (5,0)(6,0)(5,1)(6,1)(5,2)(6,3)(5,5)(6,5)(5,6)(6,6)(5,7) were
+# replaced — a desert map must not be dominated by green foliage (W5 FIX3).
+# Green rule (tilesheet avg rgb): g > r+0.02 AND (g-b) > 0.18; every coord
+# below classifies non-green.
+DUNES_DECOR = [(5, 4), (6, 4), (1, 3), (2, 3), (3, 3), (2, 4),
+               (0, 3), (4, 3), (0, 4), (4, 4), (3, 4)]
 GROVE_DECOR = [(0, 3), (0, 4), (2, 3), (3, 3), (3, 4), (4, 4), (2, 4), (1, 3), (6, 3)]
 
 
