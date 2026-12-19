@@ -23,6 +23,7 @@ run/flush_stdout_on_print=true
 Global="*res://assets/scripts/global.gd"
 Scenes="*res://assets/scripts/scenes.gd"
 FxPool="*res://assets/scripts/fx_pool.gd"
+Music="*res://assets/scripts/music.gd"
 
 [display]
 

@@ -12,6 +12,12 @@ func enable(value: bool) -> void:
 	get_tree().paused = value
 	visible = value
 	anim_player.play("show" if value else "RESET")
+	# Audio layer only: game-over sting on defeat (Music autoload, no-op in
+	# headless). Gameplay untouched.
+	if value:
+		var mm := get_node_or_null("/root/Music")
+		if mm != null and mm.has_method("play_game_over"):
+			mm.call("play_game_over")
 
 
 func _on_retry_pressed() -> void:

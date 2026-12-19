@@ -27,3 +27,23 @@ never per frame). New maps `map_dunes.tscn` / `map_grove.tscn` reuse the
 existing CC BY 4.0 tileset (`scenes/maps/assets/tilesets/field.tres`) with
 different layouts, decor sets, water placement, spawn patterns and enemy
 mixes; they are regenerated deterministically by `tools/gen_maps.py`.
+
+## BGM + game-over SFX (audio-replacement pass, 2026-12-19)
+
+The game previously had **no audio at all**. This pass adds one menu track
+plus one track per map (field / dunes / grove), selected automatically from
+the current scene path (`assets/scripts/music.gd`, A/B crossfade on
+`scene_changed`), and a one-shot game-over sting. All tracks trimmed to
+45 s, mono, 32 kbps OGG. Downloaded 2026-12-19; source pages and licenses
+verified per track:
+
+| File | Track | Source page | License |
+|---|---|---|---|
+| `assets/audio/bgm/menu.ogg` | Determination | https://opengameart.org/content/determination | CC0 1.0 |
+| `assets/audio/bgm/field.ogg` | Action Theme Song | https://opengameart.org/content/action-theme-song | CC0 1.0 |
+| `assets/audio/bgm/dunes.ogg` | Covert Operations | https://opengameart.org/content/covert-operations | CC0 1.0 |
+| `assets/audio/bgm/grove.ogg` | Lost in the Meadows | https://opengameart.org/content/lost-in-the-meadows | OGA-BY 3.0 |
+| `assets/audio/game_over.ogg` | lowDown (Digital Audio) | https://kenney.nl/assets/digital-audio | CC0 1.0 |
+
+OGA-BY 3.0 requires attribution — this table is that attribution.
+CC0 = public domain dedication, credited as good practice.
