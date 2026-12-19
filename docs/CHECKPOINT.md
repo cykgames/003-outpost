@@ -126,3 +126,11 @@ adb shell am start -n com.cykagent.outpost/com.godot.game.GodotAppLauncher
 ```
 
 `godot` = `%USERPROFILE%\tools\godot-4.7.2\Godot_v4.7.2-stable_win64_console.exe`.
+
+## Audio replacement pass (2026-12-19, games_audio)
+
+Game previously had no audio at all (commit `e418b20`, not pushed):
+- **BGM**: menu + 3 map tracks (field/dunes/grove), auto-selected from current scene.
+- **SFX**: game-over sting added.
+- **Credits**: CREDITS.md per-track URL + license + download date.
+- **APK**: 44.53 -> 45.28 MB (+0.76 MB, within +3 MB budget).
